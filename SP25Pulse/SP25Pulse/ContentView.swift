@@ -3,6 +3,8 @@ import SwiftUI
 
 struct ContentView: View {
 
+    @StateObject private var cameraManager = CameraManager()
+
     @State private var isSimulationRunning = false
 
     private let backgroundColor = Color(
@@ -17,85 +19,79 @@ struct ContentView: View {
         blue: 0.18
     )
 
+    private var cameraValues: [Double] {
+        cameraManager.samples.map(\.redMean)
+    }
+
     var body: some View {
 
         ZStack {
+
             backgroundColor
                 .ignoresSafeArea()
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
 
-                    // MARK: - Header
+                VStack(alignment: .leading, spacing: 20) {
+
+                    // MARK: Header
 
                     HStack {
+
                         VStack(alignment: .leading, spacing: 5) {
 
                             Text("SP25 PULSE")
-                                .font(.system(
-                                    size: 13,
-                                    weight: .bold,
-                                    design: .rounded
-                                ))
+                                .font(.caption.bold())
                                 .tracking(2)
                                 .foregroundStyle(.green)
 
                             Text("Heart Rate Monitor")
-                                .font(.system(
-                                    size: 27,
-                                    weight: .bold
-                                ))
+                                .font(.title.bold())
                                 .foregroundStyle(.white)
 
                             Text("Camera-based PPG Signal Processing")
-                                .font(.subheadline)
+                                .font(.caption)
                                 .foregroundStyle(.gray)
                         }
 
                         Spacer()
 
                         Image(systemName: "heart.fill")
-                            .font(.system(size: 27))
+                            .font(.system(size: 28))
                             .foregroundStyle(.green)
                     }
 
-                    // MARK: - Measurement Status
+                    // MARK: Status
 
-                    HStack(spacing: 8) {
+                    HStack(spacing: 9) {
 
                         Circle()
-                            .fill(
-                                isSimulationRunning
-                                ? Color.green
-                                : Color.gray
-                            )
+                            .fill(statusColor)
                             .frame(width: 9, height: 9)
 
-                        Text(
-                            isSimulationRunning
-                            ? "Simulation running"
-                            : "Ready to measure"
-                        )
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.white)
+                        Text(statusText)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.white)
 
                         Spacer()
 
-                        Text("DEMO")
-                            .font(.caption2.bold())
-                            .foregroundStyle(.orange)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(
-                                Color.orange.opacity(0.15)
-                            )
-                            .clipShape(Capsule())
+                        Text(
+                            cameraManager.isRunning
+                            ? "LIVE CAMERA"
+                            : (isSimulationRunning ? "DEMO" : "READY")
+                        )
+                        .font(.caption2.bold())
+                        .foregroundStyle(
+                            cameraManager.isRunning
+                            ? .green
+                            : .orange
+                        )
                     }
                     .padding(15)
                     .background(cardColor)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
 
-                    // MARK: - Heart Rate Card
+                    // MARK: Heart Rate
 
                     VStack(alignment: .leading, spacing: 12) {
 
@@ -110,7 +106,7 @@ struct ContentView: View {
                                 isSimulationRunning ? "72" : "--"
                             )
                             .font(.system(
-                                size:  60,
+                                size: 60,
                                 weight: .bold,
                                 design: .rounded
                             ))
@@ -121,62 +117,72 @@ struct ContentView: View {
                                 .foregroundStyle(.gray)
                         }
 
-                        Text(
-                            isSimulationRunning
-                            ? "Illustrative simulated reading"
-                            : "No measurement available"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.gray)
-
+                        Text(heartRateDescription)
+                            .font(.caption)
+                            .foregroundStyle(.gray)
                     }
                     .padding(22)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(cardColor)
                     .clipShape(RoundedRectangle(cornerRadius: 20))
 
-                    // MARK: - PPG Waveform
+                    // MARK: PPG Signal
 
                     VStack(alignment: .leading, spacing: 14) {
 
                         HStack {
+
                             Text("PPG Signal")
                                 .font(.headline)
                                 .foregroundStyle(.white)
 
                             Spacer()
 
-                            Text(
-                                isSimulationRunning
-                                ? "SIMULATED"
-                                : "NO DATA"
-                            )
-                            .font(.caption2.bold())
-                            .foregroundStyle(.green)
+                            Text(signalLabel)
+                                .font(.caption2.bold())
+                                .foregroundStyle(.green)
                         }
 
-                        PPGWaveform(
-                            phaseShift: isSimulationRunning
-                            ? Date.timeIntervalSinceReferenceDate * 2.0
-                            : 0
-                        )
-                        .frame(height: 140)
+                        if cameraManager.isRunning {
 
-                        Text(
-                            isSimulationRunning
-                            ? "Generated demonstration waveform"
-                            : "Start the simulation to preview a waveform"
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.gray)
+                            MeasuredWaveform(values: cameraValues)
+                                .frame(height: 145)
+
+                            Text(
+                                "Raw red-channel intensity • " +
+                                "\(cameraManager.samples.count) samples"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.gray)
+
+                        } else if isSimulationRunning {
+
+                            PPGWaveform(
+                                phaseShift: Date.timeIntervalSinceReferenceDate * 2
+                            )
+                            .frame(height: 145)
+
+                            Text("Generated demonstration waveform")
+                                .font(.caption)
+                                .foregroundStyle(.gray)
+
+                        } else {
+
+                            MeasuredWaveform(values: [])
+                                .frame(height: 145)
+
+                            Text("Start camera capture to acquire a signal")
+                                .font(.caption)
+                                .foregroundStyle(.gray)
+                        }
                     }
                     .padding(18)
                     .background(cardColor)
                     .clipShape(RoundedRectangle(cornerRadius: 20))
 
-                    // MARK: - Signal Information
+                    // MARK: Measurement Information
 
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 13) {
 
                         Text("MEASUREMENT INFORMATION")
                             .font(.caption.bold())
@@ -185,51 +191,74 @@ struct ContentView: View {
 
                         informationRow(
                             title: "Input source",
-                            value: isSimulationRunning
-                            ? "Synthetic signal"
-                            : "Not connected"
+                            value: cameraManager.isRunning
+                                ? "iPhone rear camera"
+                                : (isSimulationRunning
+                                    ? "Synthetic signal"
+                                    : "Not connected")
                         )
 
-                        Divider()
-                            .overlay(Color.white.opacity(0.12))
+                        Divider().overlay(Color.white.opacity(0.1))
 
                         informationRow(
                             title: "Signal quality",
-                            value: isSimulationRunning
-                            ? "Demonstration"
-                            : "Not available"
+                            value: cameraManager.isRunning
+                                ? "Raw / unfiltered"
+                                : (isSimulationRunning
+                                    ? "Demonstration"
+                                    : "Not available")
                         )
 
-                        Divider()
-                            .overlay(Color.white.opacity(0.12))
+                        Divider().overlay(Color.white.opacity(0.1))
 
                         informationRow(
-                            title: "Camera",
-                            value: "Not yet integrated"
+                            title: "Flashlight",
+                            value: cameraManager.isTorchOn
+                                ? "ON"
+                                : "OFF"
+                        )
+
+                        Divider().overlay(Color.white.opacity(0.1))
+
+                        informationRow(
+                            title: "Camera status",
+                            value: cameraManager.isRunning
+                                ? "Capturing frames"
+                                : "Stopped"
                         )
                     }
                     .padding(18)
                     .background(cardColor)
                     .clipShape(RoundedRectangle(cornerRadius: 20))
 
-                    // MARK: - Simulation Button
+                    // MARK: Camera Button
 
                     Button {
-                        isSimulationRunning.toggle()
+
+                        if cameraManager.isRunning {
+
+                            cameraManager.stopCapture()
+
+                        } else {
+
+                            isSimulationRunning = false
+                            cameraManager.startCapture()
+                        }
+
                     } label: {
 
                         HStack(spacing: 10) {
 
                             Image(
-                                systemName: isSimulationRunning
-                                ? "stop.fill"
-                                : "play.fill"
+                                systemName: cameraManager.isRunning
+                                    ? "stop.fill"
+                                    : "camera.fill"
                             )
 
                             Text(
-                                isSimulationRunning
-                                ? "Stop Simulation"
-                                : "Start Signal Simulation"
+                                cameraManager.isRunning
+                                    ? "Stop Camera Measurement"
+                                    : "Start Camera Measurement"
                             )
                             .fontWeight(.semibold)
                         }
@@ -237,32 +266,115 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity)
                         .padding(17)
                         .background(
-                            isSimulationRunning
-                            ? Color.red.opacity(0.8)
-                            : Color.green.opacity(0.8)
+                            cameraManager.isRunning
+                                ? Color.red
+                                : Color.green.opacity(0.85)
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                     }
 
-                    // MARK: - Disclaimer
+                    // MARK: Simulation Button
+
+                    Button {
+
+                        if cameraManager.isRunning {
+                            cameraManager.stopCapture()
+                        }
+
+                        isSimulationRunning.toggle()
+
+                    } label: {
+
+                        Text(
+                            isSimulationRunning
+                                ? "Stop Simulation"
+                                : "Try Synthetic Demo"
+                        )
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.green)
+                        .frame(maxWidth: .infinity)
+                        .padding(13)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14)
+                                .stroke(Color.green.opacity(0.5), lineWidth: 1)
+                        )
+                    }
+
+                    // MARK: Status Message
+
+                    Text(cameraManager.statusMessage)
+                        .font(.caption)
+                        .foregroundStyle(.gray)
+                        .frame(maxWidth: .infinity)
+
+                    // MARK: Disclaimer
 
                     Text(
-                        "Educational demonstration only. " +
-                        "Simulated values are not actual heart-rate measurements."
+                        "Educational signal-processing project. " +
+                        "Raw camera intensity is not a validated heart-rate measurement."
                     )
                     .font(.caption2)
                     .foregroundStyle(.gray)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, 15)
                 }
                 .padding(20)
             }
         }
         .preferredColorScheme(.dark)
+        .onDisappear {
+            cameraManager.stopCapture()
+        }
     }
 
-    // MARK: - Information Row
+    // MARK: Computed Properties
+
+    private var statusColor: Color {
+
+        if cameraManager.isRunning {
+            return .green
+        }
+
+        return isSimulationRunning ? .orange : .gray
+    }
+
+    private var statusText: String {
+
+        if cameraManager.isRunning {
+            return "Camera capture active"
+        }
+
+        if isSimulationRunning {
+            return "Simulation running"
+        }
+
+        return cameraManager.statusMessage
+    }
+
+    private var signalLabel: String {
+
+        if cameraManager.isRunning {
+            return "RAW CAMERA DATA"
+        }
+
+        return isSimulationRunning ? "SIMULATED" : "NO DATA"
+    }
+
+    private var heartRateDescription: String {
+
+        if cameraManager.isRunning {
+            return "Heart-rate estimator not yet integrated"
+        }
+
+        if isSimulationRunning {
+            return "Illustrative simulated reading"
+        }
+
+        return "No measurement available"
+    }
+
+    // MARK: Information Row
 
     private func informationRow(
         title: String,
@@ -270,6 +382,7 @@ struct ContentView: View {
     ) -> some View {
 
         HStack {
+
             Text(title)
                 .foregroundStyle(.gray)
 
@@ -283,26 +396,28 @@ struct ContentView: View {
     }
 }
 
-// MARK: - PPG Waveform View
+// MARK: - Measured Signal Waveform
 
-struct PPGWaveform: View {
+struct MeasuredWaveform: View {
 
-    let phaseShift: Double
+    let values: [Double]
 
     var body: some View {
 
         Canvas { context, size in
 
-            // Background grid
+            // Draw background grid.
 
             var grid = Path()
 
             for x in stride(
                 from: 0.0,
                 through: Double(size.width),
-                by: 30.0
+                by: 26.0
             ) {
+
                 grid.move(to: CGPoint(x: x, y: 0))
+
                 grid.addLine(
                     to: CGPoint(x: x, y: size.height)
                 )
@@ -311,9 +426,11 @@ struct PPGWaveform: View {
             for y in stride(
                 from: 0.0,
                 through: Double(size.height),
-                by: 30.0
+                by: 29.0
             ) {
+
                 grid.move(to: CGPoint(x: 0, y: y))
+
                 grid.addLine(
                     to: CGPoint(x: size.width, y: y)
                 )
@@ -325,49 +442,46 @@ struct PPGWaveform: View {
                 lineWidth: 1
             )
 
-            // Synthetic PPG-like waveform
+            // Need at least two real samples to draw a line.
+
+            guard values.count >= 2 else {
+                return
+            }
+
+            let points = Array(values.suffix(240))
+
+            guard let minimum = points.min(),
+                  let maximum = points.max() else {
+                return
+            }
+
+            let range = max(maximum - minimum, 0.000001)
 
             var waveform = Path()
 
-            let pointCount = max(Int(size.width), 2)
-            let twoPi = 2.0 * Double.pi
-
-            for index in 0...pointCount {
+            for index in points.indices {
 
                 let progress =
-                    Double(index) / Double(pointCount)
+                    CGFloat(index) / CGFloat(points.count - 1)
 
-                let phase =
-                    progress * twoPi * 3.0 + phaseShift
+                let normalized =
+                    (points[index] - minimum) / range
 
-                let pulsePhase =
-                    phase.truncatingRemainder(dividingBy: twoPi)
-
-                let systolicPeak = exp(
-                    -pow((pulsePhase - 1.0) / 0.16, 2)
-                ) * 0.65
-
-                let secondaryPeak = exp(
-                    -pow((pulsePhase - 2.1) / 0.25, 2)
-                ) * 0.15
-
-                let value =
-                    systolicPeak +
-                    secondaryPeak +
-                    sin(phase) * 0.035
-
-                let x =
-                    CGFloat(progress) * size.width
+                let x = progress * size.width
 
                 let y =
-                    size.height * 0.68 -
-                    CGFloat(value) * size.height * 0.55
+                    size.height * (
+                        0.90 - CGFloat(normalized) * 0.80
+                    )
 
                 let point = CGPoint(x: x, y: y)
 
-                if index == 0 {
+                if index == points.startIndex {
+
                     waveform.move(to: point)
+
                 } else {
+
                     waveform.addLine(to: point)
                 }
             }
@@ -376,7 +490,7 @@ struct PPGWaveform: View {
                 waveform,
                 with: .color(.green),
                 style: StrokeStyle(
-                    lineWidth: 2.5,
+                    lineWidth: 2.2,
                     lineCap: .round,
                     lineJoin: .round
                 )
@@ -385,7 +499,69 @@ struct PPGWaveform: View {
     }
 }
 
-// MARK: - Preview
+// MARK: - Synthetic Demo Waveform
+
+struct PPGWaveform: View {
+
+    let phaseShift: Double
+
+    var body: some View {
+
+        Canvas { context, size in
+
+            var path = Path()
+
+            let count = max(Int(size.width), 2)
+
+            let twoPi = 2.0 * Double.pi
+
+            for index in 0...count {
+
+                let progress =
+                    Double(index) / Double(count)
+
+                let phase =
+                    progress * twoPi * 3 + phaseShift
+
+                let pulsePhase =
+                    phase.truncatingRemainder(dividingBy: twoPi)
+
+                let primary = exp(
+                    -pow((pulsePhase - 1.0) / 0.16, 2)
+                ) * 0.65
+
+                let secondary = exp(
+                    -pow((pulsePhase - 2.1) / 0.25, 2)
+                ) * 0.15
+
+                let value =
+                    primary + secondary + sin(phase) * 0.035
+
+                let x = CGFloat(progress) * size.width
+
+                let y =
+                    size.height * 0.68 -
+                    CGFloat(value) * size.height * 0.55
+
+                let point = CGPoint(x: x, y: y)
+
+                if index == 0 {
+                    path.move(to: point)
+                } else {
+                    path.addLine(to: point)
+                }
+            }
+
+            context.stroke(
+                path,
+                with: .color(.green),
+                lineWidth: 2.5
+            )
+        }
+    }
+}
+
+// MARK: Preview
 
 #Preview {
     ContentView()
