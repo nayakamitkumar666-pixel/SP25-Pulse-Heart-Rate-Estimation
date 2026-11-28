@@ -10,3 +10,6 @@ xcuserdata/
 *.p12
 *.mobileprovision
 *.ipa
+
+# Local experimental PPG recordings
+experiments/raw_data/
