@@ -1,11 +1,13 @@
 
 import SwiftUI
-
+import UniformTypeIdentifiers
 struct ContentView: View {
 
     @StateObject private var cameraManager = CameraManager()
 
     @State private var isSimulationRunning = false
+    @State private var isExportingCSV = false
+    @State private var csvExportMessage: String?
 
     private let backgroundColor = Color(
         red: 0.035,
@@ -299,6 +301,45 @@ struct ContentView: View {
                                 .stroke(Color.green.opacity(0.5), lineWidth: 1)
                         )
                     }
+                    
+                    // MARK: - Export PPG Data
+
+                    Button {
+
+                        guard !cameraManager.samples.isEmpty else {
+                            return
+                        }
+
+                        csvExportMessage = nil
+                        isExportingCSV = true
+
+                    } label: {
+
+                        HStack(spacing: 10) {
+
+                            Image(systemName: "square.and.arrow.down")
+
+                            Text("Export Raw PPG Data (CSV)")
+                                .fontWeight(.semibold)
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(16)
+                        .background(Color.blue.opacity(0.85))
+                        .clipShape(RoundedRectangle(cornerRadius: 15))
+                    }
+                    .disabled(cameraManager.samples.isEmpty)
+                    .opacity(cameraManager.samples.isEmpty ? 0.45 : 1.0)
+
+                    if let csvExportMessage {
+
+                        Text(csvExportMessage)
+                            .font(.caption)
+                            .foregroundStyle(.gray)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                    }
+
 
                     // MARK: Status Message
 
@@ -322,10 +363,34 @@ struct ContentView: View {
                 .padding(20)
             }
         }
+        
         .preferredColorScheme(.dark)
+
+        .fileExporter(
+            isPresented: $isExportingCSV,
+            document: PPGCSVDocument(
+                samples: cameraManager.samples
+            ),
+            contentType: .commaSeparatedText,
+            defaultFilename: "SP25Pulse_Raw_PPG_Data"
+        ) { result in
+
+            switch result {
+
+            case .success(let url):
+                csvExportMessage =
+                    "CSV saved: \(url.lastPathComponent)"
+
+            case .failure(let error):
+                csvExportMessage =
+                    "Export failed: \(error.localizedDescription)"
+            }
+        }
+
         .onDisappear {
             cameraManager.stopCapture()
         }
+
     }
 
     // MARK: Computed Properties
