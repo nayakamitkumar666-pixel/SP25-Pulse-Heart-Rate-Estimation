@@ -14,6 +14,12 @@ The application displays the camera-derived waveform and an estimated BPM when t
 
 This is an educational signal-processing prototype. It is not a medical device and its BPM output has not been validated for clinical use.
 
+## Video demonstration
+
+[Watch the SP25 Pulse project demonstration](https://drive.google.com/file/d/1GvxR3_MtZTFeRL-aJnke8NtEy2NoAkt_/view)
+
+The video demonstrates the iPhone 16 application, fingertip placement, camera and flashlight operation, live PPG waveform, BPM display, signal-quality behaviour, and CSV export. If Google Drive requests access, set the file's general access to **Anyone with the link — Viewer**.
+
 ## Repository layout
 
 ```text
