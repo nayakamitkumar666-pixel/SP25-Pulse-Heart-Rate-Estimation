@@ -104,9 +104,7 @@ struct ContentView: View {
 
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
 
-                            Text(
-                                isSimulationRunning ? "72" : "--"
-                            )
+                            Text(heartRateValue)
                             .font(.system(
                                 size: 60,
                                 weight: .bold,
@@ -205,12 +203,11 @@ struct ContentView: View {
                         informationRow(
                             title: "Signal quality",
                             value: cameraManager.isRunning
-                                ? "Raw / unfiltered"
+                                ? cameraManager.signalQualityMessage
                                 : (isSimulationRunning
                                     ? "Demonstration"
                                     : "Not available")
                         )
-
                         Divider().overlay(Color.white.opacity(0.1))
 
                         informationRow(
@@ -394,6 +391,19 @@ struct ContentView: View {
     }
 
     // MARK: Computed Properties
+    private var heartRateValue: String {
+
+        if cameraManager.isRunning {
+
+            guard let bpm = cameraManager.estimatedBPM else {
+                return "--"
+            }
+
+            return "\(Int(bpm.rounded()))"
+        }
+
+        return isSimulationRunning ? "72" : "--"
+    }
 
     private var statusColor: Color {
 
@@ -429,7 +439,10 @@ struct ContentView: View {
     private var heartRateDescription: String {
 
         if cameraManager.isRunning {
-            return "Heart-rate estimator not yet integrated"
+
+            return cameraManager.estimatedBPM == nil
+                ? "Waiting for usable signal"
+                : "Estimated from camera PPG"
         }
 
         if isSimulationRunning {

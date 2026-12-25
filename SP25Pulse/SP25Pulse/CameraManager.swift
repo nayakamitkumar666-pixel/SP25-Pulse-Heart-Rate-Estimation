@@ -56,6 +56,10 @@ final class CameraManager: NSObject,
     @Published private(set) var samples: [PPGSample] = []
 
     @Published private(set) var latestRedMean: Double?
+    @Published private(set) var estimatedBPM: Double?
+
+    @Published private(set) var signalQualityMessage =
+        "Waiting for camera data."
 
     // MARK: Camera Properties
 
@@ -81,6 +85,11 @@ final class CameraManager: NSObject,
     private var recentSamples: [PPGSample] = []
 
     private var lastPublishedTimestamp: TimeInterval = 0
+    // DSP estimation tracking. Accessed only on videoQueue.
+
+    private var lastEstimateTimestamp: TimeInterval = 0
+
+    private var recentBPMEstimates: [Double] = []
 
     private let maximumStoredSamples = 900
 
@@ -280,10 +289,11 @@ final class CameraManager: NSObject,
         }
 
         // Reset the previous measurement buffer.
-
         videoQueue.async { [weak self] in
             self?.recentSamples.removeAll()
             self?.lastPublishedTimestamp = 0
+            self?.lastEstimateTimestamp = 0
+            self?.recentBPMEstimates.removeAll()
         }
 
         // Start camera capture.
@@ -317,6 +327,8 @@ final class CameraManager: NSObject,
             self.samples.removeAll()
 
             self.latestRedMean = nil
+            self.estimatedBPM = nil
+            self.signalQualityMessage = "Collecting PPG signal..."
 
             self.statusMessage = torchMessage
         }
@@ -510,24 +522,128 @@ final class CameraManager: NSObject,
             )
         }
 
-        // Publish data approximately 10 times per second,
-        // rather than updating the UI on every camera frame.
-
+       
+        // Publish camera data and run DSP estimation twice per second.
         if timestamp - lastPublishedTimestamp >= 0.1 {
 
             lastPublishedTimestamp = timestamp
 
             let publishedSamples = recentSamples
 
+            var didRunEstimate = false
+            var bpmToPublish: Double? = nil
+            var qualityToPublish = "Collecting PPG signal..."
+
+            // Run the FFT estimator every 0.5 seconds.
+            if timestamp - lastEstimateTimestamp >= 0.5 {
+
+                lastEstimateTimestamp = timestamp
+                didRunEstimate = true
+
+                // Convert actual camera samples into DSP input samples.
+                let estimatorSamples = recentSamples.map {
+                    PPGEstimatorSample(
+                        timestamp: $0.timestamp,
+                        redMean: $0.redMean
+                    )
+                }
+
+                // Run the FFT-based estimator.
+                if let estimate = PulseEstimator.estimate(
+                    samples: estimatorSamples
+                ) {
+
+                    // Store the seven latest valid estimates.
+                    recentBPMEstimates.append(estimate.bpm)
+
+                    if recentBPMEstimates.count > 7 {
+                        recentBPMEstimates.removeFirst(
+                            recentBPMEstimates.count - 7
+                        )
+                    }
+
+                    // Calculate median BPM.
+                    let sortedBPM = recentBPMEstimates.sorted()
+                    let middle = sortedBPM.count / 2
+
+                    let stableBPM = sortedBPM[middle]
+
+                    // Calculate median absolute deviation.
+                    let deviations = sortedBPM
+                        .map { abs($0 - stableBPM) }
+                        .sorted()
+
+                    let medianDeviation = deviations[middle]
+
+                    // Accept BPM only when recent estimates are consistent.
+                    if recentBPMEstimates.count >= 5 &&
+                       medianDeviation <= 5.0 {
+
+                        bpmToPublish = stableBPM
+
+                        qualityToPublish =
+                            PulseEstimator.qualityDescription(
+                                score: estimate.qualityScore
+                            )
+
+                    } else {
+
+                        bpmToPublish = nil
+
+                        qualityToPublish =
+                            "Signal fluctuating — keep fingertip steady"
+                    }
+                } else {
+
+                    // Reject unreliable estimates.
+                    recentBPMEstimates.removeAll()
+
+                    let recordingDuration: Double
+
+                    if let first = recentSamples.first,
+                       let last = recentSamples.last {
+
+                        recordingDuration =
+                            last.timestamp - first.timestamp
+
+                    } else {
+                        recordingDuration = 0
+                    }
+
+                    if recentSamples.count < PulseEstimator.minimumSamples ||
+                       recordingDuration < PulseEstimator.minimumDuration {
+
+                        qualityToPublish =
+                            "Collecting signal — hold fingertip steady"
+
+                    } else {
+
+                        qualityToPublish =
+                            "Signal unclear — adjust fingertip"
+                    }
+                }
+            }
+
+            // Send camera and DSP results to SwiftUI.
+            let updatedBPM = bpmToPublish
+            let updatedQuality = qualityToPublish
+            let shouldUpdateDSP = didRunEstimate
+
             DispatchQueue.main.async { [weak self] in
 
                 guard let self = self else { return }
 
                 self.latestRedMean = sample.redMean
-
                 self.samples = publishedSamples
+
+                if shouldUpdateDSP {
+
+                    self.estimatedBPM = updatedBPM
+                    self.signalQualityMessage = updatedQuality
+                }
             }
         }
+
     }
 
     // MARK: - Status Helper

@@ -1,0 +1,9 @@
+{
+  "selected_trials": [
+    7,
+    14,
+    10,
+    12
+  ],
+  "selection_basis": "highest stable output coverage, accepted window coverage, low median absolute deviation, close FFT/autocorrelation agreement, and timestamp integrity; not clinical accuracy"
+}
